@@ -1,27 +1,15 @@
-jest.mock(
-  'expo-location',
-  () => ({
-    requestForegroundPermissionsAsync: jest.fn(),
-    getCurrentPositionAsync: jest.fn(),
-  }),
-  { virtual: true },
-);
+jest.mock('react-native-webview', () => ({ __esModule: true, WebView: () => null }));
 
-jest.mock(
-  'react-native-webview',
-  () => ({
-    __esModule: true,
-    WebView: () => null,
-  }),
-  { virtual: true },
-);
-
-import { DealershipMap, MapCard, useMapStore } from '@/features/map';
+import * as map from '@/features/map';
 
 describe('map public exports', () => {
-  it('exports the map components and store', () => {
-    expect(DealershipMap).toEqual(expect.any(Function));
-    expect(MapCard).toEqual(expect.any(Function));
-    expect(useMapStore).toEqual(expect.any(Function));
+  it('exports the map component and store', () => {
+    expect(map.DealershipMap).toEqual(expect.any(Function));
+    expect(map.useMapStore).toEqual(expect.any(Function));
+    expect(map.FALLBACK_REGION).toBeDefined();
+  });
+
+  it('no longer exports the old map card', () => {
+    expect((map as Record<string, unknown>).MapCard).toBeUndefined();
   });
 });

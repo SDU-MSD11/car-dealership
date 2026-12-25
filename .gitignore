@@ -45,3 +45,7 @@ coverage/**/*
 
 # opencode session export
 ai-log-*-session.json
+# backend (server/)
+server/.env
+server/dist/
+server/coverage/

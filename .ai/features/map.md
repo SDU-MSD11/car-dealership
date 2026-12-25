@@ -1,71 +1,53 @@
 # Feature: map
 
-Dealership location map. Provides the small map card used on the front page (above the car preview list) and the shared region store that keeps the mini map and expanded map in sync.
+The map with price pins on Home and on the expanded map screen, and the user's position. It is a Leaflet page with OpenStreetMap tiles, recoloured to match the design.
 
 ## Public API (`src/features/map/index.ts`)
 
-```ts
-// Store
-export { FALLBACK_REGION, useMapStore } from './store/useMapStore';
-export type { MapPermissionStatus, MapRegion } from './store/useMapStore';
+| Export                             | What it is                                                                         |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| `DealershipMap`                    | The map. Props: `pins`, `selectedId`, `onSelectPin`, `onPressMap`, `zoomControl`, `attributionInset`, `className`, `style` |
+| `useMapStore`, `FALLBACK_REGION`   | Region and position (types `MapRegion`, `UserLocation`, `MapPermissionStatus`)     |
+| `MapPin` (type)                    | `{ id, latitude, longitude, label }`                                               |
 
-// Components
-export { DealershipMap } from './components/DealershipMap';
-export { MapCard } from './components/MapCard';
-```
+## Store (`store/useMapStore.ts`)
 
-Import via the barrel file only: `import { MapCard, useMapStore } from '@/features/map';`
+State: `region`, `accuracy`, `userLocation`, `permissionStatus`, `isLoading`, `error`.
 
-## Store (`store/useMapStore.ts`, zustand)
+- `FALLBACK_REGION` is Israels Plads, the same point the server measures from when it gets no position.
+- `requestLocation()` runs when a map is shown. Once it is granted or denied it does nothing more that session, so it never moves a map the user has already panned.
+- `locate()` is "Near me": always a fresh position. It returns null when there is none. Denied permission also moves the map to the fallback region.
+- Both maps share `region`, so they show the same place.
 
-```ts
-export interface MapRegion {
-    latitude: number;
-    longitude: number;
-    latitudeDelta: number;
-    longitudeDelta: number;
-}
+## How it works
 
-export type MapPermissionStatus = 'undetermined' | 'granted' | 'denied';
-```
+| File                           | Role                                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------------------- |
+| `components/DealershipMap.tsx` | Connects the store and the pins to the page                                              |
+| `components/MapFrame.tsx`      | Phones: the page in a `WebView`. Starts a new one when the system has killed it          |
+| `components/MapFrame.web.tsx`  | Web: the page in a sandboxed `iframe`                                                    |
+| `utils/html.ts`                | Builds the page: Leaflet 1.9.4 from unpkg with integrity hashes, CSP and the recolouring |
+| `utils/messages.ts`            | The messages between app and page, checked on both sides                                 |
+| `utils/tiles.ts`               | Reads and checks the `EXPO_PUBLIC_MAP_*` tile settings                                   |
 
-State: `region`, `accuracy`, `permissionStatus`, `isLoading`, `error`. Actions: `requestLocation()`, `setRegion(region)`.
+- App to page: `state` (pins, selection, position) and `view` (move the map).
+- Page to app: `ready`, `move`, `pin`, `tap`, `error` and `tiles` (tiles load again after an error).
+- When Leaflet or the tiles cannot load, a note replaces the map. The car list still works.
 
-- `FALLBACK_REGION` is central Copenhagen (`55.6761, 12.5683`, deltas `0.05`) and the initial `region`.
-- `requestLocation()` runs once per session (no-ops unless `permissionStatus === 'undetermined'` and not loading): requests foreground permission via `expo-location`, then sets `region`/`accuracy` from the fix. Denied permission keeps the fallback region; failures set `error`.
-- Panning/zooming calls `setRegion`; both map views share this state, so returning from the expanded map syncs the mini map instead of showing a stale view.
+## Screens
 
-## Components (`components/`)
+| Route                | Behavior                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`                  | The map runs under the sheet, and `attributionInset` keeps the credit visible above it. Tapping the map opens the expanded map              |
+| `/home/expanded-map` | Zoom buttons, and the selected car with "View car"                                                                                         |
 
-| Component       | Props                   | Behavior                                                                                                                                                        | Key `testID`s                             |
-| --------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `MapCard`       | —                       | Small card (`h-64`, `map-card`) embedding `DealershipMap` with an overlay expand button (top-right, `expand-map-button`, `expand-arrows-alt` icon) → `router.push('/home/expanded-map')`. | `map-card`, `expand-map-button`           |
-| `DealershipMap` | `{ className?: string }` (default `flex-1`) | Renders the Leaflet map inside a `WebView` (`dealership-map`). Shows `Loading map...` when `region` is null and an error message on WebView failure. Posts pan/zoom back via `onMessage` → `setRegion` (float-dust echoes ignored). The page rebuilds only on real location fixes, never on pan, so gestures don't reload the view. | `dealership-map` |
-
-## Routes using this feature
-
-| Route                  | Content                                                        |
-| ---------------------- | -------------------------------------------------------------- |
-| `(main)/index.tsx`     | Front page: `<MapCard />` on top, car preview list below.      |
-| `home/expanded-map.tsx` | Full-screen map (shares `useMapStore` region with the card). |
-
-## Tests (`__tests__/features/map/` + screen tests, Jest + `@testing-library/react-native` only)
-
-| Test file                                         | Covers                                                              |
-| ------------------------------------------------- | ------------------------------------------------------------------- |
-| `index.test.ts`                                   | Barrel exports.                                                     |
-| `store/useMapStore.test.ts`                       | Fallback region, `requestLocation` flows, `setRegion`.              |
-| `components/MapCard.test.tsx`                     | Card + expand button placement; press → `/home/expanded-map`.       |
-| `components/DealershipMap.test.tsx`               | Map rendering states.                                               |
-| `__tests__/app/(main)/index.test.tsx`             | Front-page integration (map card present).                          |
-| `__tests__/app/home/expanded-map.test.tsx`        | Expanded map screen.                                                |
-
-Standard mocks: `expo-location` (`requestForegroundPermissionsAsync`, `getCurrentPositionAsync`), `expo-router` (`router.push`, `useFocusEffect`), `react-native-webview` (`WebView` → `MockView`), `FontAwesome5` → `MockView`.
-
-> Environment note: `expo-location` and `react-native-webview` mocks use `{ virtual: true }` so the factories apply hermetically whether or not the packages are installed in `node_modules`. Touching those tests is out of scope unless the task involves the map.
+The screens make the pins from the cars in `useCarStore`. This feature knows nothing about cars.
 
 ## Conventions / notes
 
-- Never rebuild the WebView HTML on pan/zoom — only on genuine location fixes (`DealershipMap` memoizes on `permissionStatus`).
-- Keep the expand button at `absolute right-2 top-2` (covered by test); it is the only navigation affordance on the card.
-- Styling via NativeWind `className`; no `StyleSheet`.
+- Never rebuild the page on pan, zoom or new pins. Send a message instead, a rebuild reloads the map.
+- Never put text into the page's HTML. Pins are sent as messages and shown with `textContent`.
+- A new external address has to be allowed in the CSP in `html.ts`.
+- The OpenStreetMap credit must stay visible. It opens in the browser and may not navigate the map.
+- The public OpenStreetMap tiles are for light development use only. A released app needs its own tile provider, see `README.md`.
+- Not tried on a real phone yet, including the recovery after the system kills the `WebView`.

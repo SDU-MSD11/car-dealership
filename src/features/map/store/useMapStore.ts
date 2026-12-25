@@ -11,25 +11,36 @@ export interface MapRegion {
 export type MapPermissionStatus = 'undetermined' | 'granted' | 'denied';
 
 export const FALLBACK_REGION: MapRegion = {
-    latitude: 55.6761,
-    longitude: 12.5683,
-    latitudeDelta: 0.05,
-    longitudeDelta: 0.05,
+    // Israels Plads, the same origin the server uses when no location is sent.
+    latitude: 55.6831,
+    longitude: 12.5716,
+    latitudeDelta: 0.03,
+    longitudeDelta: 0.03,
 };
+
+export interface UserLocation {
+    latitude: number;
+    longitude: number;
+}
 
 interface MapState {
     region: MapRegion;
     accuracy: number | null;
+    /** The user's last known position (null until a fix was granted). */
+    userLocation: UserLocation | null;
     permissionStatus: MapPermissionStatus;
     isLoading: boolean;
     error: string | null;
     requestLocation: () => Promise<void>;
+    /** "Near me": takes a fresh fix and recentres on it. Resolves with the position, or null (denied, offline) after recentring on the fallback. */
+    locate: () => Promise<UserLocation | null>;
     setRegion: (region: MapRegion) => void;
 }
 
 export const useMapStore = create<MapState>()((set, get) => ({
     region: FALLBACK_REGION,
     accuracy: null,
+    userLocation: null,
     permissionStatus: 'undetermined',
     isLoading: false,
     error: null,
@@ -51,15 +62,38 @@ export const useMapStore = create<MapState>()((set, get) => ({
                 region: {
                     latitude: position.coords.latitude,
                     longitude: position.coords.longitude,
-                    latitudeDelta: 0.05,
-                    longitudeDelta: 0.05,
+                    latitudeDelta: 0.03,
+                    longitudeDelta: 0.03,
                 },
+                userLocation: { latitude: position.coords.latitude, longitude: position.coords.longitude },
                 accuracy: position.coords.accuracy ?? null,
                 permissionStatus: 'granted',
                 isLoading: false,
             });
         } catch {
             set({ error: 'Could not fetch your location.', isLoading: false });
+        }
+    },
+    locate: async () => {
+        try {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== 'granted') {
+                set({ permissionStatus: 'denied', region: FALLBACK_REGION });
+                return null;
+            }
+            const position = await Location.getCurrentPositionAsync({});
+            const userLocation = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+            set({
+                region: { ...userLocation, latitudeDelta: 0.03, longitudeDelta: 0.03 },
+                userLocation,
+                accuracy: position.coords.accuracy ?? null,
+                permissionStatus: 'granted',
+                error: null,
+            });
+            return userLocation;
+        } catch {
+            set({ error: 'Could not fetch your location.' });
+            return null;
         }
     },
     setRegion: (region) => set({ region }),

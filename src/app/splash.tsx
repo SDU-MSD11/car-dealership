@@ -1,25 +1,22 @@
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { SplashView } from '@/components/layout/SplashView';
 
-export const SPLASH_DURATION_MS = 2000;
+export const SPLASH_DURATION_MS = 800;
 
+/** Direct route to the branded splash; the root layout shows the same view while loading. */
 const SplashScreen = () => {
   const router = useRouter();
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      router.replace('/(main)');
+      router.replace('/');
     }, SPLASH_DURATION_MS);
 
     return () => clearTimeout(timer);
   }, [router]);
 
-  return (
-    <View className="flex-1 items-center justify-center">
-      <Text>Splash Screen</Text>
-    </View>
-  );
+  return <SplashView />;
 };
 
 export default SplashScreen;

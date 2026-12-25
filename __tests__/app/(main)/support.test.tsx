@@ -1,10 +1,14 @@
 import { render } from '@testing-library/react-native';
 import SupportScreen from '@/app/(main)/support';
 
-describe('SupportScreen', () => {
-  it('renders the contact / support placeholder', () => {
-    const { getByText } = render(<SupportScreen />);
+jest.mock('@/features/support', () => ({ SupportForm: () => {
+  const { Text } = require('react-native');
+  return <Text>SupportForm rendered</Text>;
+} }));
 
-    expect(getByText('Contact / Support')).toBeTruthy();
+describe('SupportScreen', () => {
+  it('renders the SupportForm', () => {
+    const { getByText } = render(<SupportScreen />);
+    expect(getByText('SupportForm rendered')).toBeTruthy();
   });
 });

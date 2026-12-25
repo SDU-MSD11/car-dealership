@@ -1,54 +1,27 @@
 import { render } from '@testing-library/react-native';
 import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import MainLayout from '@/app/(main)/_layout';
+import { TabBar } from '@/components/layout/TabBar';
 
 jest.mock('expo-router');
-jest.mock('@expo/vector-icons', () => ({
-  Ionicons: jest.fn(() => null),
-}));
 
 describe('MainLayout', () => {
-  it('registers the four tab buttons with Ionicons', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('registers the four tab groups in order, titled for the tab bar', () => {
     render(<MainLayout />);
 
-    const screenMock = Tabs.Screen as unknown as jest.Mock;
+    const calls = (Tabs.Screen as unknown as jest.Mock).mock.calls.map(([args]) => args);
+    expect(calls.map((args) => args.name)).toEqual(['(home)', '(booking)', '(profile)', 'support']);
+    expect(calls.map((args) => args.options.title)).toEqual(['Home', 'Booking', 'Profile', 'Support']);
+  });
 
-    expect(screenMock).toHaveBeenCalledTimes(4);
+  it('uses the custom TabBar and no native headers', () => {
+    render(<MainLayout />);
 
-    const calls = screenMock.mock.calls.map(([args]) => args);
-    expect(calls.map((args) => args.name)).toEqual([
-      'index',
-      'current-booking',
-      'profile',
-      'support',
-    ]);
-    expect(calls.map((args) => args.options.title)).toEqual([
-      'Home',
-      'Current Booking',
-      'Account Profile',
-      'Contact / Support',
-    ]);
-
-    const expectedIcons = [
-      'map-outline',
-      'calendar-outline',
-      'person-circle-outline',
-      'help-circle-outline',
-    ];
-    calls.forEach((args, index) => {
-      expect(typeof args.options.tabBarIcon).toBe('function');
-      const icon = (args.options.tabBarIcon as Function)({
-        color: 'black',
-        size: 24,
-        focused: false,
-      });
-      expect(icon.type).toBe(Ionicons);
-      expect(icon.props).toMatchObject({
-        name: expectedIcons[index],
-        size: 24,
-        color: 'black',
-      });
-    });
+    const props = (Tabs as unknown as jest.Mock).mock.calls[0][0];
+    expect(props.screenOptions).toEqual({ headerShown: false });
+    const bar = props.tabBar({ state: { routes: [], index: 0 } });
+    expect(bar.type).toBe(TabBar);
   });
 });

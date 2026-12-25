@@ -10,7 +10,9 @@
         {
           "locationWhenInUsePermission": "Allow $(PRODUCT_NAME) to show your location on the map."
         }
-      ]
+      ],
+      "expo-font",
+      "expo-secure-store"
     ],
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",

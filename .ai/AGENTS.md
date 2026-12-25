@@ -36,6 +36,8 @@ Git is only for read-only context gathering. Agents use `git status`, `git diff`
 | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `.ai/AGENTS.md`       | Overall Agents rules, behavior for Agents and how they should operate in this repository.                     |
 | `.ai/ARCHITECTURE.md` | Architecture design guide, module placement, folder structure, naming conventions, and technology priorities. |
+| `.ai/BACKEND.md`      | The `server/` API and database: endpoints, error codes, business rules, security rules and server tests.      |
+| `.ai/DESIGN.md`       | Design tokens, shared UI components, accessibility, keyboard handling and the Figma reference.                |
 | `.ai/TESTING.md`      | Dictating rules and behavior for making tests and how they should be structured, placed and made.             |
 | `.ai/features/`       | Per-feature documentation, one file per feature (`.ai/features/<name>.md`, matching `src/features/<name>/`).  |
 

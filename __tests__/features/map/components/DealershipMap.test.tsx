@@ -2,100 +2,93 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import { FALLBACK_REGION, useMapStore } from '@/features/map';
 import { DealershipMap } from '@/features/map';
 
-jest.mock(
-  'expo-location',
-  () => ({
-    requestForegroundPermissionsAsync: jest.fn().mockResolvedValue({ status: 'denied' }),
-    getCurrentPositionAsync: jest.fn(),
-  }),
-  { virtual: true },
-);
+const mockFrame: { props: Record<string, any> | null; post: jest.Mock } = { props: null, post: jest.fn() };
 
-jest.mock('expo-router', () => ({
-  useFocusEffect: jest.fn(),
+jest.mock('@/features/map/components/MapFrame', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return {
+    MapFrame: React.forwardRef((props: Record<string, unknown>, ref: React.Ref<unknown>) => {
+      mockFrame.props = props;
+      React.useImperativeHandle(ref, () => ({ post: mockFrame.post }));
+      return <View testID={props.testID as string} />;
+    }),
+  };
+});
+
+jest.mock('expo-location', () => ({
+  requestForegroundPermissionsAsync: jest.fn().mockResolvedValue({ status: 'denied' }),
+  getCurrentPositionAsync: jest.fn(),
 }));
 
-jest.mock(
-  'react-native-webview',
-  () => {
-    const { View: MockView } = require('react-native');
-    return {
-      __esModule: true,
-      WebView: (props: Record<string, unknown>) => (
-        <MockView testID="mock-web-view" {...props} />
-      ),
-    };
-  },
-  { virtual: true },
-);
+const send = (message: object | string) =>
+  act(() => {
+    mockFrame.props?.onMessage(typeof message === 'string' ? message : JSON.stringify(message));
+  });
+
+const posted = () => mockFrame.post.mock.calls.map(([m]) => JSON.parse(m as string));
 
 describe('DealershipMap', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFrame.props = null;
     useMapStore.setState({
       region: FALLBACK_REGION,
       accuracy: null,
-      // Seed 'denied' so requestLocation() no-ops on mount: with
-      // 'undetermined' its async denial-settling fires outside act().
+      userLocation: null,
+      // 'denied' keeps requestLocation() from running on mount.
       permissionStatus: 'denied',
       isLoading: false,
       error: null,
     });
   });
 
-  it('renders the map view', () => {
+  it('renders the frame with a page centred on the store region', () => {
     const { getByTestId } = render(<DealershipMap />);
 
     expect(getByTestId('dealership-map')).toBeTruthy();
+    expect(mockFrame.props?.html).toContain('55.6831');
   });
 
-  it('injects a Leaflet page centered on the store region', () => {
-    const { getByTestId } = render(<DealershipMap />);
-    const html = getByTestId('dealership-map').props.source.html as string;
-
-    expect(html).toContain('leaflet');
-    expect(html).toContain(String(FALLBACK_REGION.latitude));
-    expect(html).toContain(String(FALLBACK_REGION.longitude));
+  it('does not push anything before the page is ready', () => {
+    render(<DealershipMap pins={[{ id: 'a', latitude: 55, longitude: 12, label: '349 kr' }]} />);
+    expect(mockFrame.post).not.toHaveBeenCalled();
   });
 
-  it('draws the blue-dot location only when permission is granted', () => {
-    const { getByTestId, rerender } = render(<DealershipMap />);
-    expect(getByTestId('dealership-map').props.source.html as string).not.toContain('circleMarker');
+  it('sends pins, selection and the user position once ready, and again on change', () => {
+    useMapStore.setState({ userLocation: { latitude: 55.68, longitude: 12.57 }, accuracy: 12 });
+    const pins = [{ id: 'a', latitude: 55, longitude: 12, label: '349 kr' }];
+    const { rerender } = render(<DealershipMap pins={pins} selectedId="a" />);
 
-    act(() => {
-      useMapStore.setState({ permissionStatus: 'granted', accuracy: 20 });
-    });
-    rerender(<DealershipMap />);
+    send({ type: 'ready' });
 
-    const html = getByTestId('dealership-map').props.source.html as string;
-    expect(html).toContain('circleMarker');
-    expect(html).toContain('var ACCURACY = 20;');
+    const state = posted().find((m) => m.type === 'state');
+    expect(state).toMatchObject({ pins, selectedId: 'a', user: { latitude: 55.68, longitude: 12.57 }, accuracy: 12 });
+
+    mockFrame.post.mockClear();
+    rerender(<DealershipMap pins={pins} selectedId={null} />);
+    expect(posted().find((m) => m.type === 'state')?.selectedId).toBeNull();
   });
 
-  it('clamps the halo to the viewport when a zoom settles', () => {
-    useMapStore.setState({ permissionStatus: 'granted', accuracy: 20 });
-    const { getByTestId } = render(<DealershipMap />);
-    const html = getByTestId('dealership-map').props.source.html as string;
+  it('sends the state and view again every time the page says ready (WebView process restarted)', () => {
+    useMapStore.setState({ userLocation: { latitude: 55.68, longitude: 12.57 } });
+    const pins = [{ id: 'a', latitude: 55, longitude: 12, label: '349 kr' }];
+    render(<DealershipMap pins={pins} />);
+    send({ type: 'ready' });
+    mockFrame.post.mockClear();
 
-    expect(html).toContain('halo.setRadius(Math.min(ACCURACY,');
-    expect(html).toContain('* 0.2');
-    expect(html).toContain("map.on('zoomend', clampHalo)");
-  });
+    send({ type: 'ready' });
 
-  it('never redraws the halo mid-gesture', () => {
-    useMapStore.setState({ permissionStatus: 'granted', accuracy: 20 });
-    const { getByTestId } = render(<DealershipMap />);
-    const html = getByTestId('dealership-map').props.source.html as string;
-
-    expect(html).not.toContain("map.on('move zoom zoomanim'");
+    const messages = posted();
+    expect(messages.find((m) => m.type === 'state')).toMatchObject({ pins, user: { latitude: 55.68, longitude: 12.57 } });
+    expect(messages.find((m) => m.type === 'view')).toMatchObject({ latitude: 55.6831, longitude: 12.5716 });
   });
 
   it('syncs panning and zoom back to the store', () => {
-    const { getByTestId } = render(<DealershipMap />);
+    render(<DealershipMap />);
+    send({ type: 'ready' });
 
-    fireEvent(getByTestId('dealership-map'), 'onMessage', {
-      nativeEvent: { data: JSON.stringify({ latitude: 55.7, longitude: 12.6, zoom: 15 }) },
-    });
+    send({ type: 'move', latitude: 55.7, longitude: 12.6, zoom: 15 });
 
     const region = useMapStore.getState().region;
     expect(region.latitude).toBe(55.7);
@@ -103,34 +96,82 @@ describe('DealershipMap', () => {
     expect(region.latitudeDelta).toBeCloseTo(360 / Math.pow(2, 15));
   });
 
-  it('ignores float-dust echoes of the current view', () => {
-    const deltas = 360 / Math.pow(2, 15);
-    useMapStore.setState({
-      region: { latitude: 55.7, longitude: 12.6, latitudeDelta: deltas, longitudeDelta: deltas },
-    });
-    const { getByTestId } = render(<DealershipMap />);
+  it('ignores echoes of the view it just applied', () => {
+    render(<DealershipMap />);
+    send({ type: 'ready' });
     const before = useMapStore.getState().region;
 
-    fireEvent(getByTestId('dealership-map'), 'onMessage', {
-      nativeEvent: { data: JSON.stringify({ latitude: 55.7 + 1e-9, longitude: 12.6, zoom: 15 }) },
-    });
+    send({ type: 'move', latitude: 55.6831 + 1e-9, longitude: 12.5716, zoom: 14 });
 
     expect(useMapStore.getState().region).toBe(before);
   });
 
-  it('shows a loading placeholder when there is no region', () => {
-    useMapStore.setState({ region: null as never });
+  it('moves the page when the shared region changes elsewhere (Near me)', () => {
+    render(<DealershipMap />);
+    send({ type: 'ready' });
+    mockFrame.post.mockClear();
 
-    const { getByText } = render(<DealershipMap />);
+    act(() => {
+      useMapStore.setState({ region: { latitude: 55.7, longitude: 12.6, latitudeDelta: 0.03, longitudeDelta: 0.03 } });
+    });
 
-    expect(getByText('Loading map...')).toBeTruthy();
+    expect(posted()).toEqual([{ type: 'view', latitude: 55.7, longitude: 12.6, zoom: 14 }]);
   });
 
-  it('shows an error message when the page fails to load', () => {
-    const { getByTestId, getByText } = render(<DealershipMap />);
+  it('reports pin and map taps', () => {
+    const onSelectPin = jest.fn();
+    const onPressMap = jest.fn();
+    render(<DealershipMap onSelectPin={onSelectPin} onPressMap={onPressMap} />);
 
-    fireEvent(getByTestId('dealership-map'), 'onError');
+    send({ type: 'pin', id: 'c2' });
+    send({ type: 'tap' });
 
-    expect(getByText('Could not load the map. Check your connection.')).toBeTruthy();
+    expect(onSelectPin).toHaveBeenCalledWith('c2');
+    expect(onPressMap).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores malformed and unexpected messages', () => {
+    const onSelectPin = jest.fn();
+    render(<DealershipMap onSelectPin={onSelectPin} />);
+    const before = useMapStore.getState().region;
+
+    send('not json');
+    send({ type: 'pin' });
+    send({ type: 'move', latitude: 'x', longitude: 1, zoom: 3 });
+    send({ type: 'evil' });
+
+    expect(onSelectPin).not.toHaveBeenCalled();
+    expect(useMapStore.getState().region).toBe(before);
+  });
+
+  it('shows a note instead of the map when the page reports an error, without removing anything else', () => {
+    const { getByTestId, getByText, queryByTestId } = render(<DealershipMap />);
+    expect(queryByTestId('map-unavailable')).toBeNull();
+
+    send({ type: 'error' });
+
+    expect(getByTestId('map-unavailable')).toBeTruthy();
+    expect(getByText('The list of cars below still works.')).toBeTruthy();
+  });
+
+  it('removes the note again when tiles load after an error', () => {
+    const { queryByTestId } = render(<DealershipMap />);
+    send({ type: 'error' });
+    expect(queryByTestId('map-unavailable')).toBeTruthy();
+    send({ type: 'tiles' });
+    expect(queryByTestId('map-unavailable')).toBeNull();
+  });
+
+  it('shows the note when the frame itself fails', () => {
+    const { getByTestId } = render(<DealershipMap />);
+    act(() => mockFrame.props?.onFailure());
+    expect(getByTestId('map-unavailable')).toBeTruthy();
+  });
+
+  it('asks for the location once on mount', () => {
+    const requestLocation = jest.fn();
+    useMapStore.setState({ requestLocation });
+    render(<DealershipMap />);
+    expect(requestLocation).toHaveBeenCalledTimes(1);
   });
 });

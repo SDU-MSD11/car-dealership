@@ -1,11 +1,20 @@
-import { CarCard, CarList, CarPaginatedList, CarPreviewList, useCarStore } from '@/features/cars';
+import * as cars from '@/features/cars';
 
-describe('cars public exports', () => {
-  it('exports the cars components and store', () => {
-    expect(CarList).toEqual(expect.any(Function));
-    expect(CarCard).toEqual(expect.any(Function));
-    expect(CarPreviewList).toEqual(expect.any(Function));
-    expect(CarPaginatedList).toEqual(expect.any(Function));
-    expect(useCarStore).toEqual(expect.any(Function));
+describe('cars barrel', () => {
+  it.each([
+    'useCarStore',
+    'DEFAULT_FILTERS',
+    'activeFilterCount',
+    'CarCard',
+    'CarSummaryCard',
+    'CarPreviewList',
+    'CarPaginatedList',
+    'CarIllustration',
+    'CarFilterForm',
+    'CarSpecGrid',
+    'IncludedList',
+    'goBack',
+  ])('exports %s', (name) => {
+    expect((cars as Record<string, unknown>)[name]).toBeDefined();
   });
 });

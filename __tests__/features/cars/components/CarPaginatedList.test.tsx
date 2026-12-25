@@ -1,51 +1,61 @@
 import { fireEvent, render } from '@testing-library/react-native';
-import { CarPaginatedList, useCarStore } from '@/features/cars';
-
-jest.mock('expo-router', () => ({
-  router: { push: jest.fn() },
-}));
-
-jest.mock('@expo/vector-icons/FontAwesome5', () => {
-  const { View: MockView } = require('react-native');
-  return {
-    __esModule: true,
-    default: () => <MockView testID="mock-car-icon" />,
-  };
-});
+import { router } from 'expo-router';
+import { CARS } from '../../../../__mocks__/carFixtures';
+import { CarPaginatedList, DEFAULT_FILTERS, useCarStore } from '@/features/cars';
 
 describe('CarPaginatedList', () => {
   beforeEach(() => {
-    useCarStore.setState({
-      cars: [
-        { id: '1', maker: 'Toyota', model: 'Camry', price: 59, passengers: 5, transmission: 'Automatic', description: 'a' },
-        { id: '2', maker: 'Ford', model: 'Mustang', price: 129, passengers: 4, transmission: 'Manual', description: 'b' },
-        { id: '3', maker: 'Tesla', model: 'Model 3', price: 99, passengers: 5, transmission: 'Automatic', description: 'c' },
-      ],
-    });
+    jest.clearAllMocks();
+    useCarStore.setState({ cars: CARS, status: 'ready', error: null, query: '', filters: DEFAULT_FILTERS });
   });
 
-  it('paginates without showing all data at once', () => {
-    const { getByText, queryByText, getByTestId } = render(<CarPaginatedList pageSize={2} />);
+  it('shows only the first page', () => {
+    const { getByText, queryByText, getByTestId } = render(<CarPaginatedList pageSize={4} />);
 
-    expect(getByText('Toyota Camry')).toBeTruthy();
-    expect(getByText('Ford Mustang')).toBeTruthy();
-    expect(queryByText('Tesla Model 3')).toBeNull();
-    expect(getByText('Page 1 of 2')).toBeTruthy();
-
-    fireEvent.press(getByTestId('page-button-2'));
-
-    expect(getByText('Tesla Model 3')).toBeTruthy();
-    expect(queryByText('Toyota Camry')).toBeNull();
-    expect(getByText('Page 2 of 2')).toBeTruthy();
+    expect(getByText('Toyota Yaris')).toBeTruthy();
+    expect(getByText('Honda Civic')).toBeTruthy();
+    expect(queryByText('BMW i3')).toBeNull();
+    expect(getByTestId('page-indicator').props.children.join('')).toBe('Page 1 of 2');
   });
 
-  it('supports prev and next navigation', () => {
-    const { getByTestId, getByText } = render(<CarPaginatedList pageSize={2} />);
+  it('moves between pages with Next and Prev', () => {
+    const { getByTestId, getByText, queryByText } = render(<CarPaginatedList pageSize={4} />);
 
     fireEvent.press(getByTestId('next-page'));
-    expect(getByText('Page 2 of 2')).toBeTruthy();
+    expect(getByText('BMW i3')).toBeTruthy();
+    expect(getByText('VW Golf')).toBeTruthy();
+    expect(queryByText('Toyota Yaris')).toBeNull();
 
     fireEvent.press(getByTestId('prev-page'));
-    expect(getByText('Page 1 of 2')).toBeTruthy();
+    expect(getByText('Toyota Yaris')).toBeTruthy();
+  });
+
+  it('jumps to a page number', () => {
+    const { getByTestId, getByText } = render(<CarPaginatedList pageSize={2} />);
+    fireEvent.press(getByTestId('page-button-3'));
+    expect(getByText('BMW i3')).toBeTruthy();
+  });
+
+  it('lets the page chips wrap onto more rows instead of overflowing', () => {
+    const { getByTestId } = render(<CarPaginatedList pageSize={1} />);
+    expect(getByTestId('page-buttons').props.className).toContain('flex-wrap');
+  });
+
+  it('disables Prev on the first page and Next on the last', () => {
+    const { getByTestId } = render(<CarPaginatedList pageSize={4} />);
+    expect(getByTestId('prev-page').props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(getByTestId('next-page'));
+    expect(getByTestId('next-page').props.accessibilityState.disabled).toBe(true);
+  });
+
+  it('hides the pager when everything fits on one page', () => {
+    const { queryByTestId } = render(<CarPaginatedList pageSize={10} />);
+    expect(queryByTestId('next-page')).toBeNull();
+  });
+
+  it('opens car details', () => {
+    const { getByTestId } = render(<CarPaginatedList pageSize={10} />);
+    fireEvent.press(getByTestId('car-card-c3'));
+    expect(router.push).toHaveBeenCalledWith('/home/car-details?id=c3');
   });
 });

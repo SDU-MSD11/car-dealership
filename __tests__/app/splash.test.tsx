@@ -14,13 +14,13 @@ describe('SplashScreen', () => {
     jest.useRealTimers();
   });
 
-  it('renders the splash placeholder', () => {
-    const { getByText } = render(<SplashScreen />);
+  it('renders the branded splash view', () => {
+    const { getByTestId } = render(<SplashScreen />);
 
-    expect(getByText('Splash Screen')).toBeTruthy();
+    expect(getByTestId('splash-view')).toBeTruthy();
   });
 
-  it('redirects to home after the splash duration', () => {
+  it('redirects home after the splash duration', () => {
     const replace = jest.fn();
     (useRouter as unknown as jest.Mock).mockReturnValue({ replace });
 
@@ -33,7 +33,7 @@ describe('SplashScreen', () => {
     });
 
     expect(replace).toHaveBeenCalledTimes(1);
-    expect(replace).toHaveBeenCalledWith('/(main)');
+    expect(replace).toHaveBeenCalledWith('/');
   });
 
   it('does not redirect if unmounted before the timer fires', () => {

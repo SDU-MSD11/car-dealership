@@ -1,45 +1,17 @@
 import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { TabBar } from '@/components/layout/TabBar';
+import type { TabBarProps } from '@/components/layout/TabBar';
 
+const renderTabBar = (props: TabBarProps) => <TabBar {...props} />;
+
+/** Four tabs with the custom bar, visible on every screen. No native headers. */
 const MainLayout = () => {
   return (
-    <Tabs>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="map-outline" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="current-booking"
-        options={{
-          title: 'Current Booking',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calendar-outline" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Account Profile',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-circle-outline" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="support"
-        options={{
-          title: 'Contact / Support',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="help-circle-outline" size={size} color={color} />
-          ),
-        }}
-      />
+    <Tabs tabBar={renderTabBar} screenOptions={{ headerShown: false }}>
+      <Tabs.Screen name="(home)" options={{ title: 'Home' }} />
+      <Tabs.Screen name="(booking)" options={{ title: 'Booking' }} />
+      <Tabs.Screen name="(profile)" options={{ title: 'Profile' }} />
+      <Tabs.Screen name="support" options={{ title: 'Support' }} />
     </Tabs>
   );
 };

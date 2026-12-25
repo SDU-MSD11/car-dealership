@@ -1,73 +1,79 @@
-import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { router } from 'expo-router';
+import { AppText } from '@/components/ui/AppText';
+import { Button } from '@/components/ui/Button';
+import { Chip } from '@/components/ui/Chip';
+import type { Car } from '@/utils/api';
 import { useCarStore } from '../store/useCarStore';
 import { CarCard } from './CarCard';
+import { CarResultsGate } from './CarResultsGate';
 
 interface CarPaginatedListProps {
-    pageSize?: number;
+  pageSize?: number;
 }
 
 export const CarPaginatedList = ({ pageSize = 5 }: CarPaginatedListProps) => {
-    const cars = useCarStore((state) => state.cars);
-    const [page, setPage] = useState(1);
+  const cars = useCarStore((s) => s.cars);
+  const [page, setPage] = useState(1);
 
-    const totalPages = Math.max(1, Math.ceil(cars.length / pageSize));
-    const safePage = Math.min(Math.max(page, 1), totalPages);
-    const start = (safePage - 1) * pageSize;
-    const pageCars = cars.slice(start, start + pageSize);
+  const totalPages = Math.max(1, Math.ceil(cars.length / pageSize));
+  const safePage = Math.min(Math.max(page, 1), totalPages);
+  const start = (safePage - 1) * pageSize;
+  const pageCars = cars.slice(start, start + pageSize);
+  const open = (car: Car) => router.push(`/home/car-details?id=${encodeURIComponent(car.id)}`);
 
-    return (
-        <View testID="car-paginated-list" className="gap-3">
-            {pageCars.map((car) => (
-                <CarCard key={car.id} car={car} />
-            ))}
-            <View className="mt-2 flex-row items-center justify-center gap-2">
-                <Pressable
-                    testID="prev-page"
-                    accessibilityRole="button"
-                    accessibilityLabel="Previous page"
-                    disabled={safePage <= 1}
-                    onPress={() => setPage((p) => Math.max(1, p - 1))}
-                    className={`rounded-xl px-4 py-2 ${safePage <= 1 ? 'bg-gray-200' : 'bg-black'}`}
-                >
-                    <Text className={`text-sm font-semibold ${safePage <= 1 ? 'text-gray-400' : 'text-white'}`}>
-                        Prev
-                    </Text>
-                </Pressable>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNumber) => (
-                    <Pressable
-                        key={pageNumber}
-                        testID={`page-button-${pageNumber}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Page ${pageNumber}`}
-                        onPress={() => setPage(pageNumber)}
-                        className={`rounded-xl px-3 py-2 ${pageNumber === safePage ? 'bg-black' : 'bg-white'}`}
-                    >
-                        <Text
-                            className={`text-sm font-semibold ${pageNumber === safePage ? 'text-white' : 'text-black'}`}
-                        >
-                            {pageNumber}
-                        </Text>
-                    </Pressable>
-                ))}
-                <Pressable
-                    testID="next-page"
-                    accessibilityRole="button"
-                    accessibilityLabel="Next page"
-                    disabled={safePage >= totalPages}
-                    onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className={`rounded-xl px-4 py-2 ${safePage >= totalPages ? 'bg-gray-200' : 'bg-black'}`}
-                >
-                    <Text
-                        className={`text-sm font-semibold ${safePage >= totalPages ? 'text-gray-400' : 'text-white'}`}
-                    >
-                        Next
-                    </Text>
-                </Pressable>
+  // New results (other filters) start at the first page again.
+  useEffect(() => {
+    setPage((p) => Math.min(p, totalPages));
+  }, [totalPages]);
+
+  return (
+    <View testID="car-paginated-list" className="gap-3">
+      <CarResultsGate>
+        {pageCars.map((car) => (
+          <CarCard key={car.id} car={car} onPress={open} />
+        ))}
+        {totalPages > 1 ? (
+          <View className="gap-3">
+            <View testID="page-buttons" className="flex-row flex-wrap items-center justify-center gap-2">
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+                <Chip
+                  key={n}
+                  testID={`page-button-${n}`}
+                  label={`Page ${n}`}
+                  size="sm"
+                  selected={n === safePage}
+                  onPress={() => setPage(n)}
+                />
+              ))}
             </View>
-            <Text testID="page-indicator" className="text-center text-xs text-gray-500">
-                Page {safePage} of {totalPages}
-            </Text>
-        </View>
-    );
+            <View className="flex-row gap-3">
+              <Button
+                testID="prev-page"
+                title="Prev"
+                variant="outline"
+                iconLeft="chevron-left"
+                disabled={safePage <= 1}
+                onPress={() => setPage((p) => Math.max(1, p - 1))}
+                className="flex-1"
+              />
+              <Button
+                testID="next-page"
+                title="Next"
+                variant="outline"
+                iconRight="chevron-right"
+                disabled={safePage >= totalPages}
+                onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="flex-1"
+              />
+            </View>
+            <AppText testID="page-indicator" variant="small" tone="soft" className="text-center">
+              Page {safePage} of {totalPages}
+            </AppText>
+          </View>
+        ) : null}
+      </CarResultsGate>
+    </View>
+  );
 };

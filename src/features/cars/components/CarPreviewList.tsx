@@ -1,30 +1,44 @@
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
-import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
+import { Button } from '@/components/ui/Button';
+import type { Car } from '@/utils/api';
 import { useCarStore } from '../store/useCarStore';
 import { CarCard } from './CarCard';
+import { CarResultsGate } from './CarResultsGate';
 
-const PREVIEW_COUNT = 3;
+export const PREVIEW_COUNT = 3;
 
-export const CarPreviewList = () => {
-    const cars = useCarStore((state) => state.cars);
-    const previewCars = cars.slice(0, PREVIEW_COUNT);
+export interface CarPreviewListProps {
+  /** Whether the car buttons are dark. False when another action on the screen is primary (due booking banner). */
+  primary?: boolean;
+}
 
-    return (
-        <View testID="car-preview-list" className="mt-4 gap-3">
-            {previewCars.map((car) => (
-                <CarCard key={car.id} car={car} />
-            ))}
-            <Pressable
-                testID="view-more-results"
-                accessibilityRole="button"
-                accessibilityLabel="View more results"
-                onPress={() => router.push('/home/full-car-list')}
-                className="w-full flex-row items-center justify-center rounded-2xl bg-white p-4 shadow-lg"
-            >
-                <Text className="mr-2 text-sm font-semibold text-black">View more results</Text>
-                <FontAwesome5 name="arrow-right" size={14} color="black" />
-            </Pressable>
-        </View>
-    );
+/** First three results (the selected car first), then a button to the full list. */
+export const CarPreviewList = ({ primary = true }: CarPreviewListProps) => {
+  const cars = useCarStore((s) => s.cars);
+  const selectedCarId = useCarStore((s) => s.selectedCarId);
+
+  const ordered = selectedCarId
+    ? [...cars].sort((a, b) => Number(b.id === selectedCarId) - Number(a.id === selectedCarId))
+    : cars;
+  const open = (car: Car) => router.push(`/home/car-details?id=${encodeURIComponent(car.id)}`);
+
+  return (
+    <View testID="car-preview-list" className="gap-3">
+      <CarResultsGate>
+        {ordered.slice(0, PREVIEW_COUNT).map((car) => (
+          <CarCard key={car.id} car={car} primary={primary} onPress={open} />
+        ))}
+        {cars.length > PREVIEW_COUNT ? (
+          <Button
+            testID="view-more-results"
+            title="View more results"
+            variant="outline"
+            iconRight="chevron-right"
+            onPress={() => router.push('/home/full-car-list')}
+          />
+        ) : null}
+      </CarResultsGate>
+    </View>
+  );
 };
