@@ -1,162 +1,162 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { useMapStore, type MapRegion } from '../store/useMapStore';
+import { View } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
+import { AppText } from '@/components/ui/AppText';
+import { useMapStore } from '../store/useMapStore';
+import type { MapRegion } from '../store/useMapStore';
+import { buildMapHtml } from '../utils/html';
+import { deltaToZoom, parseMapMessage, serializeState, serializeView, zoomToDeltas } from '../utils/messages';
+import type { MapPin } from '../utils/messages';
+import { MapFrame } from './MapFrame';
+import type { MapFrameHandle } from './mapFrameTypes';
 
-interface DealershipMapProps {
+export interface DealershipMapProps {
+    pins?: MapPin[];
+    selectedId?: string | null;
+    onSelectPin?: (id: string) => void;
+    /** Tap on the map itself (not a pin, not a drag). */
+    onPressMap?: () => void;
+    /** Zoom buttons (expanded map). */
+    zoomControl?: boolean;
+    /** Pixels kept free under the attribution when something overlaps the map bottom. */
+    attributionInset?: number;
     className?: string;
+    /** Layout only (e.g. an explicit height). */
+    style?: StyleProp<ViewStyle>;
 }
 
-const deltaToZoom = (latitudeDelta: number): number => {
-    const zoom = Math.round(Math.log2(360 / latitudeDelta));
-    return Math.min(Math.max(zoom, 1), 18);
-};
+const regionKey = (r: Pick<MapRegion, 'latitude' | 'longitude' | 'latitudeDelta'>): string =>
+    `${r.latitude.toFixed(6)}|${r.longitude.toFixed(6)}|${deltaToZoom(r.latitudeDelta)}`;
 
-const zoomToDeltas = (zoom: number): Pick<MapRegion, 'latitudeDelta' | 'longitudeDelta'> => {
-    const latitudeDelta = 360 / Math.pow(2, zoom);
-    return { latitudeDelta, longitudeDelta: latitudeDelta };
-};
+/** Pannable Leaflet map in the design's muted colours. It never blocks the screen: if tiles or the script cannot load, a note replaces it. */
+const NO_PINS: MapPin[] = [];
 
-const regionKey = (region: MapRegion): string =>
-    `${region.latitude}|${region.longitude}|${region.latitudeDelta}|${region.longitudeDelta}`;
-
-interface MapPageOptions {
-    region: MapRegion;
-    showUserLocation: boolean;
-    accuracy: number | null;
-}
-
-const buildMapHtml = ({ region, showUserLocation, accuracy }: MapPageOptions): string => `
-<!DOCTYPE html>
-<html>
-<head>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<style>html,body,#map{height:100%;margin:0;padding:0;}</style>
-</head>
-<body>
-<div id="map"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-var map = L.map('map').setView([${region.latitude}, ${region.longitude}], ${deltaToZoom(region.latitudeDelta)});
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
-var ACCURACY = ${accuracy ?? 50};
-var halo = null;
-${showUserLocation ? `halo = L.circle([${region.latitude}, ${region.longitude}], { radius: ACCURACY, color: '#1a73e8', weight: 1, opacity: 0.4, fillColor: '#1a73e8', fillOpacity: 0.15 }).addTo(map);
-L.circleMarker([${region.latitude}, ${region.longitude}], { radius: 8, color: '#ffffff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map);` : ''}
-function clampHalo() {
-  if (!halo) return;
-  var size = map.getSize();
-  var px = Math.min(size.x, size.y) * 0.2;
-  var middle = map.containerPointToLatLng([size.x / 2, size.y / 2]);
-  var edge = map.containerPointToLatLng([size.x / 2 + px, size.y / 2]);
-  halo.setRadius(Math.min(ACCURACY, map.distance(middle, edge)));
-}
-clampHalo();
-// The circle scales and tracks natively every frame, so only the capped
-// radius needs refreshing once a zoom settles. Never touch it mid-gesture.
-map.on('zoomend', clampHalo);
-map.on('moveend', function () {
-  var center = map.getCenter();
-  window.ReactNativeWebView.postMessage(JSON.stringify({ latitude: center.lat, longitude: center.lng, zoom: map.getZoom() }));
-});
-</script>
-</body>
-</html>`;
-
-export const DealershipMap = ({ className = 'flex-1' }: DealershipMapProps) => {
-    const region = useMapStore((state) => state.region);
-    const accuracy = useMapStore((state) => state.accuracy);
-    const permissionStatus = useMapStore((state) => state.permissionStatus);
-    const setRegion = useMapStore((state) => state.setRegion);
-    const requestLocation = useMapStore((state) => state.requestLocation);
-    const [hasError, setHasError] = useState(false);
-    const webViewRef = useRef<WebView | null>(null);
-    const lastSyncedRef = useRef<string | null>(null);
+export const DealershipMap = ({
+    pins = NO_PINS,
+    selectedId = null,
+    onSelectPin,
+    onPressMap,
+    zoomControl = false,
+    attributionInset = 0,
+    className = 'flex-1',
+    style,
+}: DealershipMapProps) => {
+    const region = useMapStore((s) => s.region);
+    const accuracy = useMapStore((s) => s.accuracy);
+    const userLocation = useMapStore((s) => s.userLocation);
+    const setRegion = useMapStore((s) => s.setRegion);
+    const requestLocation = useMapStore((s) => s.requestLocation);
+    // Counts "ready" messages: the page announces itself again after the WebView process was killed and reloaded.
+    const [readyCount, setReadyCount] = useState(0);
+    const ready = readyCount > 0;
+    const [failed, setFailed] = useState(false);
+    const frame = useRef<MapFrameHandle | null>(null);
+    const lastKey = useRef<string | null>(null);
+    const regionRef = useRef(region);
+    regionRef.current = region;
+    const handlers = useRef({ onSelectPin, onPressMap });
+    handlers.current = { onSelectPin, onPressMap };
 
     useEffect(() => {
-        requestLocation();
+        void requestLocation();
     }, [requestLocation]);
 
-    // Rebuild the page only when a real location fix arrives, never on pan,
-    // so panning the map doesn't reload the WebView.
+    // The page is built once from the region at mount; later changes arrive as messages so panning never reloads it.
     const html = useMemo(
-        () =>
-            region
-                ? buildMapHtml({ region, showUserLocation: permissionStatus === 'granted', accuracy })
-                : '',
-        [permissionStatus], // eslint-disable-line react-hooks/exhaustive-deps
+        () => buildMapHtml({ region: regionRef.current, zoomControl, attributionInset }),
+        [zoomControl, attributionInset],
     );
 
-    // When returning from the other screen, push the shared store state into
-    // this page instead of showing its stale pre-navigation view.
-    useFocusEffect(
-        useCallback(() => {
-            const key = regionKey(region);
-            if (lastSyncedRef.current !== null && lastSyncedRef.current !== key) {
-                webViewRef.current?.injectJavaScript(
-                    `map.setView([${region.latitude}, ${region.longitude}], ${deltaToZoom(region.latitudeDelta)});true;`,
-                );
-            }
-            lastSyncedRef.current = key;
-        }, [region]),
-    );
+    useEffect(() => {
+        if (!ready) return;
+        frame.current?.post(serializeState({ pins, selectedId, user: userLocation, accuracy }));
+    }, [readyCount, ready, pins, selectedId, userLocation, accuracy]);
 
-    if (!region) {
-        return (
-            <View className={className}>
-                <Text>Loading map...</Text>
-            </View>
+    // Recentre when another screen (or "Near me") changed the shared region.
+    useEffect(() => {
+        if (!ready) return;
+        const key = regionKey(region);
+        if (key !== lastKey.current) {
+            lastKey.current = key;
+            frame.current?.post(
+                serializeView({ latitude: region.latitude, longitude: region.longitude, zoom: deltaToZoom(region.latitudeDelta) }),
+            );
+        }
+    }, [ready, region]);
+
+    // A reloaded page starts from the region it was built with, so send the current one again.
+    useEffect(() => {
+        if (readyCount < 2) return;
+        const current = regionRef.current;
+        lastKey.current = regionKey(current);
+        frame.current?.post(
+            serializeView({ latitude: current.latitude, longitude: current.longitude, zoom: deltaToZoom(current.latitudeDelta) }),
         );
-    }
+    }, [readyCount]);
 
-    if (hasError) {
-        return (
-            <View className={className}>
-                <Text>Could not load the map. Check your connection.</Text>
-            </View>
-        );
-    }
-
-    const handleMessage = (event: WebViewMessageEvent) => {
-        try {
-            const { latitude, longitude, zoom } = JSON.parse(event.nativeEvent.data);
-            if (typeof latitude === 'number' && typeof longitude === 'number') {
-                const nextRegion: MapRegion = {
-                    ...region,
-                    latitude,
-                    longitude,
-                    ...(typeof zoom === 'number' ? zoomToDeltas(zoom) : {}),
-                };
-                // Ignore float-dust echoes of the current view so repeated
-                // navigations can't random-walk the stored center.
-                const sameView =
-                    Math.abs(nextRegion.latitude - region.latitude) < 1e-7 &&
-                    Math.abs(nextRegion.longitude - region.longitude) < 1e-7 &&
-                    Math.abs(nextRegion.latitudeDelta - region.latitudeDelta) <
-                        region.latitudeDelta * 1e-6 &&
-                    Math.abs(nextRegion.longitudeDelta - region.longitudeDelta) <
-                        region.longitudeDelta * 1e-6;
-                lastSyncedRef.current = regionKey(sameView ? region : nextRegion);
-                if (!sameView) {
-                    setRegion(nextRegion);
+    const handleMessage = useCallback(
+        (raw: string) => {
+            const message = parseMapMessage(raw);
+            if (!message) return;
+            switch (message.type) {
+                case 'ready':
+                    lastKey.current = regionKey(regionRef.current);
+                    setReadyCount((n) => n + 1);
+                    break;
+                case 'error':
+                    setFailed(true);
+                    break;
+                case 'tiles':
+                    setFailed(false); // tiles load again: the note must not stay on top of a working map
+                    break;
+                case 'pin':
+                    handlers.current.onSelectPin?.(message.id);
+                    break;
+                case 'tap':
+                    handlers.current.onPressMap?.();
+                    break;
+                case 'move': {
+                    const next: MapRegion = {
+                        latitude: message.latitude,
+                        longitude: message.longitude,
+                        ...zoomToDeltas(Math.round(message.zoom)),
+                    };
+                    // Ignore echoes of the view we just applied.
+                    const key = regionKey(next);
+                    if (key === lastKey.current) break;
+                    lastKey.current = key;
+                    setRegion(next);
+                    break;
                 }
             }
-        } catch {
-            // Ignore malformed messages from the map page.
-        }
-    };
+        },
+        [setRegion],
+    );
 
     return (
-        <WebView
-            ref={webViewRef}
-            testID="dealership-map"
-            className={className}
-            originWhitelist={['*']}
-            source={{ html }}
-            onMessage={handleMessage}
-            onError={() => setHasError(true)}
-        />
+        <View className={`${className} overflow-hidden bg-map-land`.trim()} style={style}>
+            <MapFrame
+                ref={frame}
+                testID="dealership-map"
+                className="flex-1"
+                html={html}
+                onMessage={handleMessage}
+                onFailure={() => setFailed(true)}
+            />
+            {failed ? (
+                <View
+                    testID="map-unavailable"
+                    accessibilityRole="alert"
+                    className="absolute inset-0 items-center justify-center bg-map-land px-6"
+                >
+                    <AppText variant="bodyStrong" className="text-center">
+                        The map is not available right now
+                    </AppText>
+                    <AppText variant="small" tone="soft" className="mt-1 text-center">
+                        The list of cars below still works.
+                    </AppText>
+                </View>
+            ) : null}
+        </View>
     );
 };

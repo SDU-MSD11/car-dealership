@@ -3,6 +3,8 @@ module.exports = {
   content: [
     "./src/**/*.{js,jsx,ts,tsx}",
   ],
+  // Light only. 'class' also stops NativeWind's web runtime from throwing when it syncs the colour scheme.
+  darkMode: 'class',
   presets: [require('nativewind/preset')],
   theme: {
     extend: {
@@ -84,8 +86,58 @@ module.exports = {
           800: '#a30e2f',
           900: '#8c0f2e',
           950: '#4e0314'
-        }
-      }
+        },
+        // Semantic tokens, driven by CSS variables (see global.css and src/utils/theme.ts).
+        page: 'var(--c-page)',
+        card: 'var(--c-card)',
+        surface: 'var(--c-surface)',
+        tint: 'var(--c-tint)',
+        line: 'var(--c-line)',
+        ink: 'var(--c-ink)',
+        'ink-soft': 'var(--c-ink-soft)',
+        dark: 'var(--c-dark)',
+        'on-dark': 'var(--c-on-dark)',
+        outline: 'var(--c-outline)',
+        raised: 'var(--c-raised)',
+        accent: 'var(--c-accent)',
+        link: 'var(--c-link)',
+        icon: 'var(--c-icon)',
+        track: 'var(--c-track)',
+        positive: 'var(--c-positive)',
+        'positive-soft': 'var(--c-positive-soft)',
+        negative: 'var(--c-negative)',
+        'negative-soft': 'var(--c-negative-soft)',
+        caution: 'var(--c-caution)',
+        'caution-soft': 'var(--c-caution-soft)',
+        'map-land': 'var(--c-map-land)',
+        'map-block': 'var(--c-map-block)',
+        'map-road': 'var(--c-map-road)',
+        'map-water': 'var(--c-map-water)',
+      },
+      fontFamily: {
+        body: ['AtkinsonHyperlegibleNext_400Regular'],
+        'body-semibold': ['AtkinsonHyperlegibleNext_600SemiBold'],
+        'body-bold': ['AtkinsonHyperlegibleNext_700Bold'],
+      },
+      fontSize: {
+        caption: ['var(--fs-caption)', { lineHeight: 'var(--lh-caption)' }],
+        small: ['var(--fs-small)', { lineHeight: 'var(--lh-small)' }],
+        body: ['var(--fs-body)', { lineHeight: 'var(--lh-body)' }],
+        subheading: ['var(--fs-subheading)', { lineHeight: 'var(--lh-subheading)' }],
+        heading: ['var(--fs-heading)', { lineHeight: 'var(--lh-heading)' }],
+        title: ['var(--fs-title)', { lineHeight: 'var(--lh-title)' }],
+        result: ['var(--fs-result)', { lineHeight: 'var(--lh-result)' }],
+        display: ['var(--fs-display)', { lineHeight: 'var(--lh-display)' }],
+      },
+      borderRadius: {
+        card: '16px',
+        button: '12px',
+        sheet: '24px',
+      },
+      minHeight: {
+        touch: '44px',
+        button: '56px',
+      },
     },
   },
   plugins: [],

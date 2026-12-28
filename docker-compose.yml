@@ -1,0 +1,26 @@
+# Dev-only PostgreSQL for the car rental backend (server/). Only the database runs in Docker;
+# the Node server runs on the host. Published on 127.0.0.1:5433 so it cannot collide with other
+# projects that use the default 5432.
+name: car-dealership
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-rental}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-rental_dev_password}
+      POSTGRES_DB: ${DB_NAME:-rental}
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  db-data:

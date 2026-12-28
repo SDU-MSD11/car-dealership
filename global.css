@@ -1,3 +1,49 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Light defaults. ThemeProvider overrides these at runtime (high contrast, text size). */
+:root {
+  --c-page: #fafafa;
+  --c-card: #ffffff;
+  --c-surface: #f4f1f3;
+  --c-tint: #e8ecf2;
+  --c-line: #d5cad1;
+  --c-ink: #0d070a;
+  --c-ink-soft: #654858;
+  --c-dark: #212632;
+  --c-on-dark: #ffffff;
+  --c-outline: #607597;
+  --c-raised: #cbd4e1;
+  --c-accent: #0087ff;
+  --c-link: #005fb8;
+  --c-icon: #607597;
+  --c-track: #e9e3e7;
+  --c-positive: #32c71b;
+  --c-positive-soft: #e9fbe6;
+  --c-negative: #e81739;
+  --c-negative-soft: #feecef;
+  --c-caution: #efbb10;
+  --c-caution-soft: #fef8e1;
+  --c-map-land: #e9e3e7;
+  --c-map-block: #ddd4da;
+  --c-map-road: #ffffff;
+  --c-map-water: #cbd4e1;
+
+  --fs-caption: 12px;
+  --fs-small: 14px;
+  --fs-body: 16px;
+  --fs-subheading: 18px;
+  --fs-heading: 20px;
+  --fs-title: 24px;
+  --fs-result: 30px;
+  --fs-display: 28px;
+  --lh-caption: 17px;
+  --lh-small: 21px;
+  --lh-body: 24px;
+  --lh-subheading: 24px;
+  --lh-heading: 26px;
+  --lh-title: 31px;
+  --lh-result: 39px;
+  --lh-display: 34px;
+}
